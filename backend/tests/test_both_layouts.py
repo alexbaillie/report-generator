@@ -299,6 +299,57 @@ def grid_of(table):
 
 
 # --------------------------------------------------------------------------- #
+# Emma's three answers of 23 Nov
+# --------------------------------------------------------------------------- #
+def test_the_note_to_staff_above_the_extra_wisc_subtests_is_never_in_a_finished_report():
+    for title in (CDBC, CDBC_GIRL):
+        for groups in ((), ({"test_name": "WISC-V", "items": wisc_combined()},), ({"test_name": "WISC-V", "items": wisc_by_index()},)):
+            doc, _ = export(title, *groups, administered=["WISC-V"] if groups else None)
+            assert "Additional subtests to add into table" not in body_text(doc), (title, len(groups))
+            assert "right click" not in body_text(doc)
+
+
+def test_the_uneven_profile_note_stays_with_the_star_when_the_by_index_tables_are_swapped_in():
+    for title, pronoun, other in ((CDBC, "his", "her"), (CDBC_GIRL, "her", "his")):
+        doc, report = export(title, {"test_name": "WISC-V", "items": wisc_by_index()}, administered=["WISC-V"], name="Maya Test")
+        assert report[0]["layout"] == "wisc5_by_index"
+        index = tables_headed(doc, "WISC-V Index")[0]
+        assert row(index, "Full Scale (FSIQ)*")[1:3] == ["91", "27"]           # the star is on the row again
+        text = body_text(doc)
+        note = text[text.index("*Maya"):]
+        note = note[:note.index("10%)")]
+        assert "intellectual profile was uneven" in note
+        assert f"understand {pronoun} patterns" in note and f"as {pronoun} overall score" in note and other not in note.split()
+        assert "Joe" not in text and "Jane" not in text
+        assert "10%)." in text and "10%)]" not in text                          # the template's stray bracket is gone
+        # the note sits right under the index table, before the first per-index table
+        body = list(doc.element.body)
+        after_index = body.index(index._tbl)
+        assert _text(body[after_index + 1]).startswith("*Maya")
+    assert text.count("profile was uneven") == 2                               # said once, then "Maya's profile was uneven at a level"
+
+
+def test_the_uneven_profile_note_is_not_added_when_the_template_already_has_it():
+    doc, report = export(PSYCHED, {"test_name": "WISC-V", "items": wisc_by_index()}, administered=["WISC-V"])
+    assert "layout" not in report[0]
+    assert body_text(doc).count("intellectual profile was uneven") >= 1
+    assert body_text(doc).count("*Alex") == body_text(doc).count("intellectual profile was uneven")   # none duplicated
+
+
+def test_school_age_abas_rows_in_the_psychoed_templates_are_functional_academics_without_motor():
+    for title in (PSYCHED, PSYCHED_GIRL):
+        doc, report = export(title, {"test_name": "ABAS-III", "items": list(abas_option2())}, administered=["ABAS-III"])
+        text = body_text(doc)
+        assert "Pre-Academics" not in text
+        parent, teacher = tables_headed(doc, "Composite")[:2]
+        for table in (parent, teacher):
+            assert not any(r[0].strip() == "Motor" for r in grid(table))
+        assert row(parent, "Functional Academics")[1] == "8" and row(teacher, "Functional Academics")[1] == "2"
+        assert report[0]["result"] == "filled"
+        assert not any("Academics" in str(x) or "Motor" in str(x) for x in report[0].get("not_in_template", []))
+
+
+# --------------------------------------------------------------------------- #
 # through the API, the way the app does it
 # --------------------------------------------------------------------------- #
 from tests.test_tests_administered import client_and_session  # noqa: E402,F401  (the fixture)

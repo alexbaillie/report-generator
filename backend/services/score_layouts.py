@@ -37,6 +37,7 @@ from services.score_fill import _header_columns, _signature_text
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "templates"
 LAYOUT_DIR = TEMPLATE_DIR / "score_layouts"
 SUNNY_HILL = {"boy": "sunnyhill_cdbc_boy_template.docx", "girl": "sunnyhill_cdbc_girl_template.docx"}
+PSYCHED = {"boy": "psyched_boy_template.docx", "girl": "psyched_girl_template.docx"}
 
 P, TBL = qn("w:p"), qn("w:tbl")
 LABELS = {
@@ -111,6 +112,28 @@ def _combined_from_sunny_hill(gender: str) -> List:
     return kept
 
 
+def _uneven_profile_note(gender: str) -> List:
+    """The footnote for the "*" on Full Scale in the by-index WISC-V table ("*Joe's intellectual
+    profile was uneven, ..."), copied from the Psycho-Educational template of the same sex because
+    its wording is written for a boy or a girl. The clinic asked for it to stay (Emma, 23 Nov: "easier
+    to delete during a final review than to add back in"); the psychologist decides whether to keep it."""
+    document = Document(TEMPLATE_DIR / PSYCHED.get(gender, PSYCHED["boy"]))
+    children = _body_elements(document)
+    text = lambda el: "".join(t.text or "" for t in el.iter(qn("w:t"))).strip()  # noqa: E731
+    caption = next((i for i, el in enumerate(children) if el.tag == P and text(el) == "WISC-V Index Scores Summary"), None)
+    if caption is None:
+        return []
+    for i in range(caption, min(caption + 4, len(children))):
+        if children[i].tag == P and text(children[i]).startswith("*") and "profile was uneven" in text(children[i]):
+            note = [children[i]]
+            for el in children[i + 1:]:          # the note carries on in the next paragraph(s), up to the blank line
+                if el.tag != P or not text(el):
+                    break
+                note.append(el)
+            return [deepcopy(el) for el in note]
+    return []
+
+
 def donor_elements(layout: str, gender: str = "boy") -> List:
     """Fresh copies of the blank captions and tables for a layout ([] if unavailable)."""
     if layout == "wisc5_combined":
@@ -118,4 +141,10 @@ def donor_elements(layout: str, gender: str = "boy") -> List:
     path = LAYOUT_DIR / f"{layout}.docx"
     if not path.is_file():
         return []
-    return [deepcopy(el) for el in _body_elements(Document(path))]
+    elements = [deepcopy(el) for el in _body_elements(Document(path))]
+    if layout == "wisc5_by_index":
+        # the index table's Full Scale row carries a "*"; its footnote goes right under that table
+        first = next((i for i, el in enumerate(elements) if el.tag == TBL), None)
+        if first is not None:
+            elements[first + 1:first + 1] = _uneven_profile_note(gender)
+    return elements
