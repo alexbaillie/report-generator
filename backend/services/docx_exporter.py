@@ -712,12 +712,17 @@ def _normalise_metadata(metadata: Dict[str, str]) -> None:
 
 # Instructions for staff that sit in the template body and must never reach a finished report.
 STAFF_INSTRUCTIONS = ("very brief summary of previous issues at school",)
+# Longer notes to staff, recognised by how they begin: the Sunny Hill templates' line above the
+# supplementary-subtests tables ("Additional subtests to add into table (with your cursor on the
+# table, right click ...)"). The clinic said it can go from finished reports (Emma, 23 Nov).
+STAFF_INSTRUCTION_STARTS = ("additional subtests to add into table",)
 
 
 def _remove_staff_instructions(root) -> None:
     body = root.find(f"{{{W_NS}}}body")
     for paragraph in body.xpath("./w:p", namespaces=NS):
-        if _normalize(_element_text(paragraph)) in STAFF_INSTRUCTIONS:
+        text = _normalize(_element_text(paragraph))
+        if text in STAFF_INSTRUCTIONS or text.startswith(STAFF_INSTRUCTION_STARTS):
             body.remove(paragraph)
 
 
